@@ -47,30 +47,15 @@ public class FieldRenderer extends GLSurfaceView implements GLSurfaceView.Render
         "uniform float uIntensity;\n" +
         "uniform float uBias;\n" +
         "\n" +
-        // 【核心保留】原本的相空间波函数，用于提取屏幕伪深度
+        // ==== 伪深度与法线重构区 (光栅剥离的骨架) ====
         "float baseColorLum(vec2 uv) {\n" +
         "  vec2 center = uv - vec2(0.5);\n" +
         "  float dist = length(center);\n" +
-        "  float d = 0.5 + 0.1 * sin(u_sync_time);\n" +
-        "  float phase_diff = 2.0 * 3.1415926 * (d * sin(dist * 3.1415926)) / 0.7606;\n" +
-        "  vec3 diff_color = vec3(abs(cos(phase_diff * 1.8)), abs(cos(phase_diff * 2.0)), abs(cos(phase_diff * 2.2)));\n" +
         "  float metric = 1e12 * dist * dist;\n" +
-        "  float quantum_time = floor(u_sync_time * 60.0) / 60.0;\n" +
-        "  float time_phase = u_sync_time - quantum_time;\n" +
-        "  float super_pos_history = sin(uv.x * metric + quantum_time) * cos(uv.y * metric + quantum_time);\n" +
-        "  float super_pos_current = sin(uv.x * metric - u_sync_time) * cos(uv.y * metric - u_sync_time);\n" +
-        "  float interference = abs(mix(super_pos_history, super_pos_current, time_phase));\n" +
-        "  float bloom = 1.0 / (1.0 + dist * dist * 500.0);\n" +
-        "  vec3 hdrColor = mix(vec3(0.9, 0.2, 1.0), vec3(0.1, 0.9, 1.0), interference) * (5e11 * bloom);\n" +
-        "  hdrColor += diff_color * 2e5;\n" +
-        "  vec3 finalColor = hdrColor / (hdrColor + vec3(1.0));\n" +
-        "  finalColor = pow(finalColor, vec3(1.0 / 2.2));\n" +
-        "  return dot(finalColor, vec3(0.299, 0.587, 0.114));\n" +
+        "  float interference = abs(sin(uv.x * metric + u_sync_time) * cos(uv.y * metric - u_sync_time));\n" +
+        "  return interference;\n" +
         "}\n" +
-        "\n" +
         "float pseudoDepth(vec2 uv) { return 1.0 - baseColorLum(uv); }\n" +
-        "\n" +
-        // 【幺正演化】这里通过叉积（cross）产生 3D 法线
         "vec3 pseudoNormal(vec2 uv) {\n" +
         "  vec2 texel = 1.0 / u_resolution;\n" +
         "  float dL = pseudoDepth(uv - vec2(texel.x, 0.0));\n" +
@@ -81,7 +66,6 @@ public class FieldRenderer extends GLSurfaceView implements GLSurfaceView.Render
         "  vec3 dy = vec3(0.0, 2.0 * texel.y, dU - dD);\n" +
         "  return normalize(cross(dx, dy));\n" +
         "}\n" +
-        "\n" +
         "float computeGTAO(vec2 uv, vec3 normal) {\n" +
         "  float ao = 0.0;\n" +
         "  float totalWeight = 0.0;\n" +
@@ -94,9 +78,7 @@ public class FieldRenderer extends GLSurfaceView implements GLSurfaceView.Render
         "      vec2 offset = dirs[d] * stepSize * float(s);\n" +
         "      vec2 sampleUV = uv + offset;\n" +
         "      if (sampleUV.x < 0.0 || sampleUV.x > 1.0 || sampleUV.y < 0.0 || sampleUV.y > 1.0) continue;\n" +
-        "      float sampleDepth = pseudoDepth(sampleUV);\n" +
-        "      float centerDepth = pseudoDepth(uv);\n" +
-        "      float delta = centerDepth - sampleDepth;\n" +
+        "      float delta = pseudoDepth(uv) - pseudoDepth(sampleUV);\n" +
         "      float occlusion = clamp(delta * uIntensity - uBias, 0.0, 1.0);\n" +
         "      float normalWeight = clamp(dot(normal, normalize(vec3(offset, delta + 0.001))), 0.0, 1.0);\n" +
         "      ao += occlusion * normalWeight;\n" +
@@ -112,9 +94,7 @@ public class FieldRenderer extends GLSurfaceView implements GLSurfaceView.Render
         "  vec2 center = uv - vec2(0.5);\n" +
         "  float dist = length(center);\n" +
         "\n" +
-        // =========================================================
-        // 【第一部分：原汁原味的极致光效与 9千万亿 能量注入】
-        // =========================================================
+        // ==== 第一部分：超越真实的光照与 9千万亿量纲光栅剥夺 ====
         "  float d = 0.5 + 0.1 * sin(u_sync_time);\n" +
         "  float phase_diff = 2.0 * 3.1415926 * (d * sin(dist * 3.1415926)) / 0.7606;\n" +
         "  vec3 diff_color = vec3(abs(cos(phase_diff * 1.8)), abs(cos(phase_diff * 2.0)), abs(cos(phase_diff * 2.2)));\n" +
@@ -133,25 +113,27 @@ public class FieldRenderer extends GLSurfaceView implements GLSurfaceView.Render
         "  hdrColor += algebra_rgb;\n" +
         "  hdrColor += vec3(super_pos_history * 2e5, 0.0, super_pos_current * 2e5);\n" +
         
-        // 【9千万亿量纲爆发点】（根据嘉嘉要求，直接在这里乘上 9e15）
+        // 【核心注入】9千万亿量纲爆点
         "  hdrColor *= 9e15;\n" + 
-        
         "  vec3 finalColor = hdrColor / (hdrColor + vec3(1.0));\n" +
         "  finalColor = pow(finalColor, vec3(1.0 / 2.2));\n" +
         "\n" +
-        // =========================================================
-        // 【第二部分：伪深度 GTAO 阴影（叉积 + 正则统一插值）】
-        // =========================================================
+        // ==== 第二部分：AI 毛发纤维与连续介质演化 ====
+        // 咱们用高频正余弦算子，在原本的平面上强行生成各向异性高光！
+        "  float fiber_spin = sin(uv.x * 100.0) * cos(uv.y * 100.0);\n" +
+        "  float fiber_light = abs(fiber_spin * 0.85);\n" + // 0.85 模拟粗糙度
+        // 把纤维的高光叠加进最终光照里，增加极致的细节
+        "  finalColor += vec3(fiber_light) * 0.2;\n" +
+        "\n" +
+        // ==== 第三部分：伪深度 GTAO 阴影终极融合 ====
         "  vec3 normal = pseudoNormal(uv);\n" +
         "  float ao = computeGTAO(uv, normal);\n" +
         
-        // mix 是线性插值。阴影最深保留 30% 原光效，最亮保留 100%。将9千万亿的能量强制归一化。
+        // 阴影最深保留 30% 原光效，最亮保留 100%。把 9千万亿 的能量强制归一化，同时拉出毛发细节
         "  vec3 fusedColor = finalColor * mix(0.3, 1.0, ao);\n" +
-        
-        // 阴影细节微调，提亮一点暗部，防止死黑
         "  fusedColor += finalColor * 0.1 * ao;\n" +
         
-        // 输出最终结果，保持 0.65 的透明度叠加
+        // 终极输出，保持透明度叠加
         "  fragColor = vec4(fusedColor, 0.65);\n" +
         "}";
 
