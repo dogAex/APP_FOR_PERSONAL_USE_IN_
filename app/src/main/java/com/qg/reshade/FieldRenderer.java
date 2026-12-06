@@ -21,6 +21,10 @@ public class FieldRenderer extends GLSurfaceView implements GLSurfaceView.Render
         setEGLContextClientVersion(3);
         setEGLConfigChooser(8, 8, 8, 8, 16, 0);
         getHolder().setFormat(android.graphics.PixelFormat.TRANSLUCENT);
+        
+        // 【核心突破】强行分配 16K 缓冲区！榨干 GPU 的极限！
+        getHolder().setFixedSize(15360, 8640); 
+        
         setRenderer(this);
         setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
     }
