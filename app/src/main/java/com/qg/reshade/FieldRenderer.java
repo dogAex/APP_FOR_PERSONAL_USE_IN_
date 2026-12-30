@@ -123,10 +123,8 @@ public class FieldRenderer extends GLSurfaceView implements GLSurfaceView.Render
         "  finalColor = pow(finalColor, vec3(1.0 / 2.2));\n" +
         "\n" +
         // ==== 第二部分：AI 毛发纤维与连续介质演化 ====
-        // 咱们用高频正余弦算子，在原本的平面上强行生成各向异性高光！
         "  float fiber_spin = sin(uv.x * 100.0) * cos(uv.y * 100.0);\n" +
-        "  float fiber_light = abs(fiber_spin * 0.85);\n" + // 0.85 模拟粗糙度
-        // 把纤维的高光叠加进最终光照里，增加极致的细节
+        "  float fiber_light = abs(fiber_spin * 0.85);\n" +
         "  finalColor += vec3(fiber_light) * 0.2;\n" +
         "\n" +
         // ==== 第三部分：伪深度 GTAO 阴影终极融合 ====
@@ -136,6 +134,10 @@ public class FieldRenderer extends GLSurfaceView implements GLSurfaceView.Render
         // 阴影最深保留 30% 原光效，最亮保留 100%。把 9千万亿 的能量强制归一化，同时拉出毛发细节
         "  vec3 fusedColor = finalColor * mix(0.3, 1.0, ao);\n" +
         "  fusedColor += finalColor * 0.1 * ao;\n" +
+        
+        // ==== 第四部分：FOV 边缘张力消除（高斯正态核破局） ====
+        "  float fov_edge_fix = exp(-dist * 3.0);\n" +
+        "  fusedColor = mix(fusedColor, fusedColor * 0.9, 1.0 - fov_edge_fix);\n" +
         
         // 终极输出，保持透明度叠加
         "  fragColor = vec4(fusedColor, 0.65);\n" +
